@@ -7,6 +7,17 @@ here.
 
 You'll need a Mac with an Apple chip (M1 or newer) on macOS 14.4 or later.
 
+**With an agent.** Give Claude this link and say "Replace the Ship Lite on this Mac with this
+one." It follows [AGENTS.md](AGENTS.md). Your projects and chats stay.
+
+**In Terminal.** The same thing yourself. No admin password needed:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/adambwhitten/ship-lite-releases/main/install.sh | bash
+```
+
+**By hand.**
+
 1. Download **Ship-Lite.zip** from the
    [latest release](https://github.com/adambwhitten/ship-lite-releases/releases/latest) and
    double-click it.
