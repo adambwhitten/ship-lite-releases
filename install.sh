@@ -27,6 +27,14 @@ if [ "${1:-}" = --finish ]; then
   shift
   say() { echo "$(date '+%H:%M:%S') $*"; }
   pids() { /usr/bin/pgrep -f "^$1/Contents/MacOS/" || true; }
+  # A fresh start, as if you'd clicked it: nothing from the terminal or agent
+  # that ran this carries over into the app.
+  open_app() {
+    /usr/bin/env -i HOME="$HOME" USER="${USER:-$(id -un)}" LOGNAME="${USER:-$(id -un)}" \
+      SHELL="${SHELL:-/bin/zsh}" TMPDIR="${TMPDIR:-/tmp}" LANG="${LANG:-en_US.UTF-8}" \
+      ${SSH_AUTH_SOCK:+SSH_AUTH_SOCK="$SSH_AUTH_SOCK"} \
+      PATH=/usr/bin:/bin:/usr/sbin:/sbin "$OPEN" "$1"
+  }
   # Long enough for whoever started this to say what's happening.
   sleep "${SHIPLITE_WAIT:-10}"
 
@@ -60,25 +68,37 @@ if [ "${1:-}" = --finish ]; then
   mkdir -p "$HOME/Applications"
   if [ -e "$DEST" ] && ! mv "$DEST" "$WORK/previous.app"; then
     say "FAILED: macOS didn't allow replacing $DEST. The old app is still there."
-    "$OPEN" "$DEST"; exit 1
+    open_app "$DEST"; exit 1
   fi
   if ! /usr/bin/ditto "$WORK/new/Ship Lite.app" "$DEST"; then
     say "FAILED: couldn't copy the new app into place"
     rm -rf "$DEST"; [ ! -e "$WORK/previous.app" ] || mv "$WORK/previous.app" "$DEST"
-    [ ! -e "$DEST" ] || "$OPEN" "$DEST"; exit 1
+    [ ! -e "$DEST" ] || open_app "$DEST"
+    [ -e "$DEST" ] || [ $# -eq 0 ] || open_app "$1"
+    exit 1
   fi
-  "$OPEN" "$DEST" || say "macOS didn't open it"
+  # Out of the way first, so it can't be reopened halfway and the new one
+  # knows it's the only one. Kept until the new one is running.
+  mkdir -p "$WORK/old"
+  n=0; FROM=(); KEPT=()
+  for app in "$@"; do
+    [ "$app" != "$DEST" ] || continue
+    n=$((n + 1))
+    if mv "$app" "$WORK/old/$n.app" 2>/dev/null; then FROM+=("$app"); KEPT+=("$WORK/old/$n.app")
+    else say "couldn't remove $app; drag it to the Trash"; fi
+  done
+  open_app "$DEST" || say "macOS didn't open it"
   sleep 12
   if [ -z "$(pids "$DEST")" ]; then
     say "FAILED: the new app was installed but isn't running, so nothing old was removed."
     say "If macOS or your company's security blocked it, that's their call. Ask them."
-    if [ -e "$WORK/previous.app" ]; then rm -rf "$DEST"; mv "$WORK/previous.app" "$DEST"; "$OPEN" "$DEST"; say "put the old app back"
-    elif [ $# -gt 0 ]; then "$OPEN" "$1"; say "reopened the old app"; fi
+    for ((i = 0; i < ${#FROM[@]}; i++)); do mv "${KEPT[$i]}" "${FROM[$i]}" || say "the old app is in ${KEPT[$i]}"; done
+    if [ -e "$WORK/previous.app" ]; then rm -rf "$DEST"; mv "$WORK/previous.app" "$DEST"; open_app "$DEST"; say "put the old app back"
+    elif [ $# -gt 0 ]; then open_app "$1"; say "reopened the old app"; fi
     exit 1
   fi
-  for app in "$@"; do
-    [ "$app" != "$DEST" ] || continue
-    if rm -rf "$app" 2>/dev/null; then say "removed $app"; else say "couldn't remove $app; drag it to the Trash"; fi
+  for ((i = 0; i < ${#FROM[@]}; i++)); do
+    rm -rf "${KEPT[$i]}"; say "removed ${FROM[$i]}"
   done
   say "DONE: Ship Lite $(version_of "$DEST") is open"
   rm -rf "$WORK"
